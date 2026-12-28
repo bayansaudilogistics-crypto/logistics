@@ -1,0 +1,32 @@
+services:
+  - type: web
+    name: logistics-mpqo
+    runtime: python
+    plan: free
+    buildCommand: cd frontend && npm ci && npm run build && cd ../backend && pip install -r requirements.txt
+    startCommand: cd backend && alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: AUTO_CREATE_TABLES
+        value: "false"
+      - key: PYTHON_VERSION
+        value: "3.12.10"
+      - key: TIMEZONE
+        value: Asia/Riyadh
+      - key: FROZEN_TODAY
+        value: ""
+      - key: SCHEDULER_ENABLED
+        value: "true"
+      - key: BAYAN_ALERT_DAYS
+        value: sun,mon,tue,wed,thu
+      - key: ARCHIVE_AFTER_DAYS
+        value: "7"
+      - key: POD_DIR
+        value: ./pods
+      - key: FRONTEND_DIST
+        value: ../frontend/dist
+      - key: CORS_ORIGINS
+        value: '["https://logistics-mpqo.onrender.com"]'
+      - key: FASAH_BACKEND
+        value: mock
