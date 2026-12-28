@@ -35,6 +35,16 @@ class Settings(BaseSettings):
 
     arabic_font_path: str = ""
 
+    @field_validator("database_url", mode="before")
+    @classmethod
+    def async_postgres_url(cls, value: Any) -> Any:
+        if isinstance(value, str):
+            if value.startswith("postgres://"):
+                return value.replace("postgres://", "postgresql+asyncpg://", 1)
+            if value.startswith("postgresql://"):
+                return value.replace("postgresql://", "postgresql+asyncpg://", 1)
+        return value
+
     @field_validator("frozen_today", mode="before")
     @classmethod
     def empty_frozen_today(cls, value: Any) -> Any:
