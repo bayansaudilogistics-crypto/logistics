@@ -1,0 +1,21 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+* { font-family: Lora, Georgia, "Times New Roman", serif !important; }
+body { font-feature-settings: "cv11", "ss01"; -webkit-font-smoothing: antialiased; }
+.td, .th, table { font-variant-numeric: tabular-nums; }
+
+
+@layer components {
+  .btn { @apply inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 shadow-sm hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40; }
+  .btn-primary { @apply border-navy-800 bg-navy-800 text-white hover:bg-navy-700; }
+  .card { @apply rounded-lg border border-slate-200 bg-white shadow-sm; }
+  .th { @apply whitespace-nowrap border border-slate-300 px-2 py-1 text-center text-[11px] font-semibold uppercase tracking-wide text-slate-700; }
+  .td { @apply border border-slate-200 px-0 py-0 text-[12px] align-middle; }
+  .section-title { @apply text-xs font-bold uppercase tracking-wider text-slate-500; }
+}
+
+.grid-wrap { max-height: calc(100vh - 150px); }
+.flash { animation: flash 2.4s ease-out; }
+@keyframes flash { 0%, 60% { box-shadow: inset 0 0 0 3px #1d4276; background: #e0f2fe; } 100% { box-shadow: none; } }
