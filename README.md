@@ -11,7 +11,7 @@ POD PDFs and the scheduled jobs. Sample data and rules were taken from the templ
 cd backend
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env              # FROZEN_TODAY=2026-12-21 makes the sample data show the template's alerts
+cp .env.example .env              # local SQLite settings only
 python -m app.seed --reset        # lists + JOP-001..004 (+ archived JOP-000) + 2 AWBs
 uvicorn app.main:app --reload     # API http://localhost:8000   Swagger /docs
 
@@ -22,8 +22,24 @@ cd ../frontend && npm install && npm run dev
 # tests
 cd backend && pytest
 ```
-PostgreSQL: set `DATABASE_URL=postgresql+asyncpg://...`, `AUTO_CREATE_TABLES=false`, run `alembic upgrade head`
-(an initial migration is included). Remove `FROZEN_TODAY` in production.
+## Render deployment
+
+Do not upload `backend/.env.example` to Render; it configures local SQLite. Set the values from
+`backend/.env.render.example` in the Render service Environment settings. For Supabase on Render,
+use the Session Pooler connection details from Supabase's Connect dialog (IPv4-compatible), and
+set `DATABASE_URL` to the `postgresql+asyncpg://` form.
+
+Build command:
+
+```bash
+cd frontend && npm ci && npm run build && cd ../backend && pip install -r requirements.txt
+```
+
+Start command:
+
+```bash
+cd backend && alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+```
 
 ## Layout
 ```
