@@ -70,7 +70,6 @@ export default function App({ onLogout }: { onLogout: () => void }) {
             </div>))}
         </nav>
         <div className="space-y-1 border-t border-[#162A42] p-2 text-xs">
-          <a href="/docs" target="_blank" rel="noreferrer" className="block rounded px-3 py-1.5 text-[#64748B] hover:bg-white/[0.04] hover:text-[#CBD5E1]">{collapsed ? "↗" : "API docs ↗"}</a>
           <button onClick={onLogout} className="block w-full rounded px-3 py-1.5 text-left text-[#64748B] hover:bg-white/[0.04] hover:text-[#CBD5E1]" aria-label="Logout">{collapsed ? "→]" : "Logout"}</button>
           <button onClick={() => setCollapsed((v) => !v)} className="hidden w-full rounded px-3 py-1.5 text-left text-[#64748B] hover:bg-white/[0.04] hover:text-[#CBD5E1] md:block">{collapsed ? "»" : "« Collapse"}</button>
         </div>
