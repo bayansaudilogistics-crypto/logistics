@@ -14,8 +14,6 @@ services:
         value: "3.12.10"
       - key: TIMEZONE
         value: Asia/Riyadh
-      - key: FROZEN_TODAY
-        value: ""
       - key: SCHEDULER_ENABLED
         value: "true"
       - key: BAYAN_ALERT_DAYS

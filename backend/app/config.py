@@ -1,7 +1,9 @@
 import datetime as dt
 from functools import lru_cache
+from typing import Any
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import field_validator
 
 
 class Settings(BaseSettings):
@@ -32,6 +34,11 @@ class Settings(BaseSettings):
     alert_recipients: str = ""
 
     arabic_font_path: str = ""
+
+    @field_validator("frozen_today", mode="before")
+    @classmethod
+    def empty_frozen_today(cls, value: Any) -> Any:
+        return None if value is None or (isinstance(value, str) and not value.strip()) else value
 
 
 @lru_cache
