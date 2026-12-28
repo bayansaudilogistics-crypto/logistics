@@ -1,6 +1,7 @@
 fastapi>=0.110
 uvicorn[standard]>=0.29
-sqlalchemy>=2.0.25
+sqlalchemy[asyncio]>=2.0.25
+greenlet>=3.1
 aiosqlite>=0.19          # local dev (SQLite)
 asyncpg>=0.29            # production (PostgreSQL)
 alembic>=1.13
