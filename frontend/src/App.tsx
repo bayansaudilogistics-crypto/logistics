@@ -37,7 +37,7 @@ function Icon({ name, className = "h-5 w-5" }: { name: "anchor" | "action" | "se
   );
 }
 
-export default function App() {
+export default function App({ onLogout }: { onLogout: () => void }) {
   const [collapsed, setCollapsed] = useState(false);
   const [open, setOpen] = useState(false);          // mobile drawer
   const { summary: s } = useApp();
@@ -71,6 +71,12 @@ export default function App() {
         </nav>
         <div className="space-y-1 border-t border-[#162A42] p-2 text-xs">
           <a href="/docs" target="_blank" rel="noreferrer" className="block rounded px-3 py-1.5 text-[#64748B] hover:bg-white/[0.04] hover:text-[#CBD5E1]">{collapsed ? "↗" : "API docs ↗"}</a>
+          <button onClick={onLogout} className="flex w-full items-center gap-2 rounded px-3 py-1.5 text-left text-[#CBD5E1] hover:bg-red-500/10 hover:text-red-300" aria-label="Logout">
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M10 17l5-5-5-5M15 12H3M14 3h5a2 2 0 012 2v14a2 2 0 01-2 2h-5" />
+            </svg>
+            {!collapsed && <span>Logout</span>}
+          </button>
           <button onClick={() => setCollapsed((v) => !v)} className="hidden w-full rounded px-3 py-1.5 text-left text-[#64748B] hover:bg-white/[0.04] hover:text-[#CBD5E1] md:block">{collapsed ? "»" : "« Collapse"}</button>
         </div>
       </aside>

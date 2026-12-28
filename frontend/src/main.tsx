@@ -16,7 +16,10 @@ function Root() {
   return (
     <BrowserRouter>
       <AppProvider>
-        <App />
+        <App onLogout={() => {
+          localStorage.removeItem("tracker_user");
+          setUser(null);
+        }} />
       </AppProvider>
     </BrowserRouter>
   );
