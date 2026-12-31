@@ -3,11 +3,36 @@ import { Link } from "react-router-dom";
 import { api } from "../api";
 import { fmtDate } from "../lib";
 import type { ActionBoardData } from "../types";
-import Clock from "./Clock";
 import Select from "./Select";
 
 const link = (mode: string, id: string) => `/${mode === "Air" ? "air" : "sea"}?focus=${encodeURIComponent(id)}`;
 const dot = (sev: string) => <span className={`mr-1 inline-block h-2.5 w-2.5 rounded-full ${sev === "red" ? "bg-red-600" : "bg-amber-400"}`} />;
+const TZ = "Asia/Riyadh";
+
+function Clock() {
+  const [now, setNow] = useState(new Date());
+  useEffect(() => { const t = setInterval(() => setNow(new Date()), 15_000); return () => clearInterval(t); }, []);
+  const f = (locale: string, o: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(locale, { timeZone: TZ, ...o }).format(now);
+  return (
+    <div className="card w-full max-w-xs bg-navy-900 p-3 text-center font-[Lora] text-white">
+      <div className="font-[Oswald] text-xs font-bold tracking-widest text-sky-300">{f("en-GB", { weekday: "long" }).toUpperCase()}</div>
+      <div className="font-[Oswald] text-3xl font-black leading-none">{f("en-GB", { day: "2-digit" })}</div>
+      <div className="font-[Lora] text-sm">{f("en-GB", { month: "long", year: "numeric" })}</div>
+      <div className="my-2 border-t border-white/20" />
+      <div className="font-[Oswald] text-[10px] tracking-widest text-sky-300">—— HIJRI · UMM AL-QURA ——</div>
+      <div className="font-[Lora] text-sm font-semibold">{f("en-u-ca-islamic-umalqura", { day: "2-digit", month: "long", year: "numeric" })}</div>
+      <div className="my-2 border-t border-white/20" />
+      <div className="flex items-center justify-center gap-2 text-lg font-bold">
+        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7v5l3 2" />
+        </svg>
+        <span className="font-[Oswald]">{f("en-US", { hour: "2-digit", minute: "2-digit", hour12: true })}</span>
+        <span className="font-[Lora] text-xs font-normal text-sky-300">· Riyadh</span>
+      </div>
+    </div>
+  );
+}
 
 export default function ActionBoard() {
   const [d, setD] = useState<ActionBoardData | null>(null);

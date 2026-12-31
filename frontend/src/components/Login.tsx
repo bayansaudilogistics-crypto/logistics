@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { api, ApiError } from "../api";
 
-export default function Login({ onLogin }: { onLogin: (user: { full_name: string; username: string; role_name: string | null }) => void }) {
+export default function Login({ onLogin }: { onLogin: (user: { full_name: string; username: string; role_name: string | null; is_developer: boolean }) => void }) {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -13,7 +13,7 @@ export default function Login({ onLogin }: { onLogin: (user: { full_name: string
     setError("");
     setLoading(true);
     try {
-      const user = await api.post<{ full_name: string; username: string; role_name: string | null }>("/api/auth/login", { username, password });
+      const user = await api.post<{ full_name: string; username: string; role_name: string | null; is_developer: boolean }>("/api/auth/login", { username, password });
       localStorage.setItem("tracker_user", JSON.stringify(user));
       onLogin(user);
     } catch (e) {

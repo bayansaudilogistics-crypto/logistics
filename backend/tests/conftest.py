@@ -23,4 +23,6 @@ async def client():
         await seed_samples(s, await seed_master(s))
         await s.commit()
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as c:
+        login = await c.post("/api/auth/login", json={"username": "developer", "password": "dev@123"})
+        assert login.status_code == 200
         yield c

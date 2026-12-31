@@ -7,6 +7,7 @@ export class ApiError extends Error {
 async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, {
     method,
+    credentials: "include",
     headers: body !== undefined ? { "Content-Type": "application/json" } : undefined,
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
@@ -18,6 +19,9 @@ async function req<T>(method: string, url: string, body?: unknown): Promise<T> {
       // FastAPI 422: [{loc, msg}] -> readable message
       if (Array.isArray(detail)) detail = detail.map((d: any) => d.msg?.replace(/^Value error, /, "")).join("; ");
     } catch { /* not json */ }
+    if (res.status === 401 && url !== "/api/auth/login" && url !== "/api/auth/logout") {
+      window.dispatchEvent(new Event("auth:expired"));
+    }
     throw new ApiError(res.status, detail);
   }
   return res.status === 204 ? (undefined as T) : res.json();

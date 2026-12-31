@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { NavLink, Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { api } from "./api";
 import ActionBoard from "./components/ActionBoard";
 import AirTracker from "./components/AirTracker";
 import ClosedJobs from "./components/ClosedJobs";
 import Dashboard from "./components/Dashboard";
 import Lists from "./components/Lists";
 import SeaTracker from "./components/SeaTracker";
+import Modal from "./components/Modal";
 import UserManagement from "./components/UserManagement";
 import { useApp } from "./context";
 
@@ -37,12 +39,50 @@ function Icon({ name, className = "h-5 w-5" }: { name: "anchor" | "action" | "se
   );
 }
 
-export default function App({ onLogout }: { onLogout: () => void }) {
+export default function App({ onLogout, isDeveloper, currentUser }: {
+  onLogout: () => void;
+  isDeveloper: boolean;
+  currentUser: { full_name: string; role_name: string | null };
+}) {
   const [collapsed, setCollapsed] = useState(false);
   const [open, setOpen] = useState(false);          // mobile drawer
-  const { summary: s } = useApp();
+  const [accountActionsOpen, setAccountActionsOpen] = useState(false);
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [savingPassword, setSavingPassword] = useState(false);
+  const { summary: s, toast } = useApp();
   useLocation();
   const urgent = s ? s.bayan_overdue + s.demurrage_risk + s.not_ready + s.empty_return : 0;
+
+  const closePasswordModal = () => {
+    setPasswordModalOpen(false);
+    setCurrentPassword("");
+    setNewPassword("");
+    setConfirmPassword("");
+  };
+
+  const changePassword = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (newPassword !== confirmPassword) {
+      toast("New passwords do not match", "error");
+      return;
+    }
+    setSavingPassword(true);
+    try {
+      await api.post("/api/auth/change-password", {
+        current_password: currentPassword,
+        new_password: newPassword,
+      });
+      toast("Password changed successfully", "success");
+      closePasswordModal();
+    } catch (error) {
+      toast(error instanceof Error ? error.message : String(error), "error");
+    } finally {
+      setSavingPassword(false);
+    }
+  };
 
   return (
     <div className="flex min-h-screen">
@@ -56,7 +96,7 @@ export default function App({ onLogout }: { onLogout: () => void }) {
           {NAV.map(([to, label, icon, accent], i) => (
             <div key={to}>
               {i === 4 && <div className="my-2 border-t border-white/10" />}
-              <NavLink to={to} onClick={() => setOpen(false)} aria-label={label}
+              <NavLink to={to} onClick={() => { setOpen(false); setAccountActionsOpen(false); }} aria-label={label}
                 className={({ isActive }) => `group flex items-center gap-3 rounded-lg px-3 py-2 text-[14px] font-medium tracking-[-0.01em] ${isActive ? "border border-[rgba(56,189,248,0.22)] text-[#E0F2FE]" : "text-[#CBD5E1] hover:bg-white/[0.04] hover:text-[#F1F5F9]"}`}
                 style={({ isActive }) => isActive ? { background: "linear-gradient(90deg, rgba(14,116,144,0.34) 0%, rgba(15,76,117,0.22) 100%)", fontWeight: 600 } : undefined}>
                 {({ isActive }) => (
@@ -70,15 +110,46 @@ export default function App({ onLogout }: { onLogout: () => void }) {
             </div>))}
         </nav>
         <div className="space-y-1 border-t border-[#162A42] p-2 text-xs">
-          <button onClick={onLogout} className="block w-full rounded px-3 py-1.5 text-left text-[#64748B] hover:bg-white/[0.04] hover:text-[#CBD5E1]" aria-label="Logout">{collapsed ? "→]" : "Logout"}</button>
+          <div className="relative mb-2">
+            <div className="flex items-center gap-2 rounded-md px-2 py-2"
+              title={`Signed in as ${currentUser.full_name}${currentUser.role_name ? ` (${currentUser.role_name})` : ""}`}>
+              {!collapsed && (
+                <div className="min-w-0 flex-1">
+                  <div className="text-[10px] text-[#94A3B8]">Signed in as</div>
+                  <div className="truncate font-semibold text-white">{currentUser.full_name}</div>
+                  {currentUser.role_name && <div className="truncate text-[10px] text-[#7DD3FC]">{currentUser.role_name}</div>}
+                </div>
+              )}
+              <button type="button" aria-label="Account options" aria-haspopup="menu" aria-expanded={accountActionsOpen}
+                onClick={() => setAccountActionsOpen((value) => !value)}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/5 text-[#CBD5E1] hover:bg-white/10">
+                <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                  <circle cx="12" cy="8" r="3.5" /><path d="M5 21a7 7 0 0 1 14 0" />
+                </svg>
+              </button>
+            </div>
+            {accountActionsOpen && (
+              <div role="menu" className="absolute bottom-full right-0 z-50 mb-2 w-32 overflow-hidden rounded-md border border-slate-200 bg-white py-1 text-[10px] text-slate-700 shadow-lg">
+                <button onClick={() => { setAccountActionsOpen(false); setPasswordModalOpen(true); }}
+                  className="block w-full px-2 py-1 text-left hover:bg-slate-50" role="menuitem">
+                  Change Password
+                </button>
+                <button onClick={onLogout}
+                  className="block w-full px-2 py-1 text-left hover:bg-slate-50" role="menuitem">
+                  Logout
+                </button>
+              </div>
+            )}
+          </div>
           <button onClick={() => setCollapsed((v) => !v)} className="hidden w-full rounded px-3 py-1.5 text-left text-[#64748B] hover:bg-white/[0.04] hover:text-[#CBD5E1] md:block">{collapsed ? "»" : "« Collapse"}</button>
         </div>
       </aside>
 
       <div className="h-screen min-w-0 flex-1 overflow-y-auto bg-[#F8FAFC]">
-        <div className="sticky top-0 z-20 flex items-center gap-3 bg-navy-800 px-4 py-2 text-white md:hidden">
-          <button onClick={() => setOpen(true)} className="text-xl" aria-label="Open menu">☰</button><span className="text-sm font-black">PIVOT SHIPPING</span>
-        </div>
+          <div className="sticky top-0 z-20 flex items-center gap-3 bg-navy-800 px-4 py-2 text-white md:hidden">
+            <button onClick={() => setOpen(true)} className="text-xl" aria-label="Open menu">☰</button>
+            <span className="text-sm font-black">PIVOT SHIPPING</span>
+          </div>
         <main>
           <Routes>
             <Route path="/" element={<Navigate to="/action-board" replace />} />
@@ -89,11 +160,37 @@ export default function App({ onLogout }: { onLogout: () => void }) {
             <Route path="/lists" element={<Lists />} />
             <Route path="/sea-closed" element={<ClosedJobs mode="sea" />} />
             <Route path="/air-closed" element={<ClosedJobs mode="air" />} />
-            <Route path="/users" element={<UserManagement />} />
+            <Route path="/users" element={<UserManagement isDeveloper={isDeveloper} />} />
             <Route path="*" element={<Navigate to="/action-board" replace />} />
           </Routes>
         </main>
       </div>
+      {passwordModalOpen && (
+        <Modal title="Change Password" onClose={closePasswordModal}>
+          <form className="space-y-4" onSubmit={changePassword}>
+            <label className="block text-xs font-semibold text-slate-600">Current password
+              <input required type="password" autoComplete="current-password" value={currentPassword}
+                onChange={(event) => setCurrentPassword(event.target.value)}
+                className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm text-slate-800" />
+            </label>
+            <label className="block text-xs font-semibold text-slate-600">New password
+              <input required type="password" minLength={8} autoComplete="new-password" value={newPassword}
+                onChange={(event) => setNewPassword(event.target.value)}
+                className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm text-slate-800" />
+              <span className="mt-1 block text-[11px] font-normal text-slate-500">Use at least 8 characters.</span>
+            </label>
+            <label className="block text-xs font-semibold text-slate-600">Confirm new password
+              <input required type="password" minLength={8} autoComplete="new-password" value={confirmPassword}
+                onChange={(event) => setConfirmPassword(event.target.value)}
+                className="mt-1 w-full rounded border border-slate-300 px-3 py-2 text-sm text-slate-800" />
+            </label>
+            <button type="submit" disabled={savingPassword || !currentPassword || !newPassword || !confirmPassword}
+              className="btn btn-primary w-full disabled:cursor-not-allowed disabled:opacity-50">
+              {savingPassword ? "Saving…" : "Change password"}
+            </button>
+          </form>
+        </Modal>
+      )}
     </div>
   );
 }

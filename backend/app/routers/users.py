@@ -4,14 +4,15 @@ import json
 import hashlib
 import secrets
 
-from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, field_validator
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.auth import SESSION_COOKIE_NAME, SESSION_LIFETIME, hash_session_token, new_session_token, utc_now
 from app.database import get_session
-from app.models import AppUser, Role
+from app.models import AppUser, Role, UserSession
 
 router = APIRouter(prefix="/api", tags=["users & roles"])
 
@@ -115,8 +116,9 @@ def verify_password(password: str, stored: str | None) -> bool:
 
 
 async def ensure_developer(session: AsyncSession) -> None:
-    row = await session.execute(select(AppUser).where(AppUser.username == "developer"))
-    developer = row.scalars().first()
+    developer = (await session.execute(select(AppUser).where(AppUser.is_developer.is_(True)))).scalars().first()
+    if developer is None:
+        developer = (await session.execute(select(AppUser).where(AppUser.username == "developer"))).scalars().first()
     administrator = (await session.execute(select(Role).where(Role.name == "Administrator"))).scalars().first()
     if developer is None:
         developer = AppUser(
@@ -126,12 +128,19 @@ async def ensure_developer(session: AsyncSession) -> None:
             password_hash=hash_password("dev@123"),
             role_id=administrator.id if administrator else None,
             active=True,
+            is_developer=True,
         )
         session.add(developer)
         await session.commit()
-    elif developer.password_hash is None:
-        developer.password_hash = hash_password("dev@123")
+    elif not developer.is_developer or developer.password_hash is None:
+        developer.is_developer = True
+        if developer.password_hash is None:
+            developer.password_hash = hash_password("dev@123")
         await session.commit()
+
+
+def _is_developer_account(user: AppUser) -> bool:
+    return user.is_developer or (user.username or "").casefold() == "developer"
 
 
 class RoleIn(BaseModel):
@@ -181,6 +190,10 @@ class UserIn(BaseModel):
             return None
         v = v.strip().lower()
         return v or None
+
+
+class UserUpdateIn(UserIn):
+    current_password: str | None = None
 
 
 @router.get("/permissions")
@@ -248,7 +261,7 @@ async def list_users(session: AsyncSession = Depends(get_session)):
     roles = {r.id: r.name for r in (await session.execute(select(Role))).scalars().all()}
     return [{"id": u.id, "full_name": u.full_name, "email": u.email, "role_id": u.role_id,
              "role_name": roles.get(u.role_id), "active": u.active,
-             "username": u.username} for u in rows]
+             "username": u.username, "is_developer": _is_developer_account(u)} for u in rows]
 
 
 @router.post("/users", status_code=201)
@@ -268,19 +281,26 @@ async def create_user(body: UserIn, session: AsyncSession = Depends(get_session)
     await session.refresh(row)
     role = await session.get(Role, row.role_id) if row.role_id else None
     return {"id": row.id, "full_name": row.full_name, "email": row.email, "role_id": row.role_id,
-            "role_name": role.name if role else None, "active": row.active, "username": row.username}
+            "role_name": role.name if role else None, "active": row.active, "username": row.username,
+            "is_developer": row.is_developer}
 
 
 @router.put("/users/{user_id}")
-async def update_user(user_id: int, body: UserIn, session: AsyncSession = Depends(get_session)):
+async def update_user(user_id: int, body: UserUpdateIn, session: AsyncSession = Depends(get_session)):
     row = await session.get(AppUser, user_id)
     if not row:
         raise HTTPException(404, "User not found")
+    if _is_developer_account(row) and not verify_password(body.current_password or "", row.password_hash):
+        raise HTTPException(403, "The current developer password is required to edit this account")
     if body.role_id is not None and await session.get(Role, body.role_id) is None:
         raise HTTPException(422, "Role not found")
     row.full_name, row.email, row.username, row.role_id, row.active = body.full_name, body.email, body.username, body.role_id, body.active
     if body.password:
         row.password_hash = hash_password(body.password)
+    if not row.active:
+        sessions = (await session.execute(select(UserSession).where(UserSession.user_id == row.id))).scalars().all()
+        for user_session in sessions:
+            await session.delete(user_session)
     try:
         await session.commit()
     except IntegrityError:
@@ -289,7 +309,8 @@ async def update_user(user_id: int, body: UserIn, session: AsyncSession = Depend
     await session.refresh(row)
     role = await session.get(Role, row.role_id) if row.role_id else None
     return {"id": row.id, "full_name": row.full_name, "email": row.email, "role_id": row.role_id,
-            "role_name": role.name if role else None, "active": row.active, "username": row.username}
+            "role_name": role.name if role else None, "active": row.active, "username": row.username,
+            "is_developer": row.is_developer}
 
 
 @router.delete("/users/{user_id}", status_code=204)
@@ -297,6 +318,8 @@ async def delete_user(user_id: int, session: AsyncSession = Depends(get_session)
     row = await session.get(AppUser, user_id)
     if not row:
         raise HTTPException(404, "User not found")
+    if _is_developer_account(row):
+        raise HTTPException(403, "The developer account cannot be deleted")
     await session.delete(row)
     await session.commit()
 
@@ -306,18 +329,89 @@ class LoginIn(BaseModel):
     password: str
 
 
-@router.post("/auth/login")
-async def login(body: LoginIn, session: AsyncSession = Depends(get_session)):
-    await ensure_default_roles(session)
-    await ensure_developer(session)
-    username = body.username.strip().lower()
-    row = (await session.execute(select(AppUser).where(AppUser.username == username))).scalars().first()
-    if not row or not row.active or not verify_password(body.password, row.password_hash):
-        raise HTTPException(401, "Invalid username or password")
+class ChangePasswordIn(BaseModel):
+    current_password: str
+    new_password: str = Field(min_length=8)
+
+
+@router.get("/auth/me")
+async def current_user(request: Request, session: AsyncSession = Depends(get_session)):
+    row = await session.get(AppUser, request.state.user_id)
+    if not row:
+        raise HTTPException(401, "Invalid session")
     role = await session.get(Role, row.role_id) if row.role_id else None
     return {
         "id": row.id,
         "full_name": row.full_name,
         "username": row.username,
         "role_name": role.name if role else None,
+        "is_developer": _is_developer_account(row),
     }
+
+
+@router.post("/auth/change-password", status_code=204)
+async def change_password(body: ChangePasswordIn, request: Request, session: AsyncSession = Depends(get_session)):
+    row = await session.get(AppUser, request.state.user_id)
+    if not row or not verify_password(body.current_password, row.password_hash):
+        raise HTTPException(400, "Current password is incorrect")
+
+    row.password_hash = hash_password(body.new_password)
+    other_sessions = (await session.execute(
+        select(UserSession).where(
+            UserSession.user_id == row.id,
+            UserSession.id != request.state.session_id,
+        )
+    )).scalars().all()
+    for auth_session in other_sessions:
+        await session.delete(auth_session)
+    await session.commit()
+
+
+@router.post("/auth/login")
+async def login(body: LoginIn, request: Request, response: Response, session: AsyncSession = Depends(get_session)):
+    await ensure_default_roles(session)
+    await ensure_developer(session)
+    username = body.username.strip().lower()
+    row = (await session.execute(select(AppUser).where(AppUser.username == username))).scalars().first()
+    if not row or not row.active or not verify_password(body.password, row.password_hash):
+        raise HTTPException(401, "Invalid username or password")
+    token = new_session_token()
+    expires_at = utc_now() + SESSION_LIFETIME
+    session.add(UserSession(user_id=row.id, token_hash=hash_session_token(token), expires_at=expires_at))
+    await session.commit()
+    response.set_cookie(
+        SESSION_COOKIE_NAME,
+        token,
+        max_age=int(SESSION_LIFETIME.total_seconds()),
+        httponly=True,
+        secure=request.url.scheme == "https",
+        samesite="lax",
+        path="/",
+    )
+    role = await session.get(Role, row.role_id) if row.role_id else None
+    return {
+        "id": row.id,
+        "full_name": row.full_name,
+        "username": row.username,
+        "role_name": role.name if role else None,
+        "is_developer": _is_developer_account(row),
+    }
+
+
+@router.post("/auth/logout", status_code=204)
+async def logout(request: Request, response: Response, session: AsyncSession = Depends(get_session)):
+    token = request.cookies.get(SESSION_COOKIE_NAME)
+    if token:
+        auth_session = (await session.execute(
+            select(UserSession).where(UserSession.token_hash == hash_session_token(token))
+        )).scalars().first()
+        if auth_session:
+            await session.delete(auth_session)
+            await session.commit()
+    response.delete_cookie(
+        SESSION_COOKIE_NAME,
+        path="/",
+        httponly=True,
+        secure=request.url.scheme == "https",
+        samesite="lax",
+    )

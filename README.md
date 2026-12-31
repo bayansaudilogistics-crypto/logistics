@@ -6,6 +6,17 @@ POD PDFs and the scheduled jobs. Sample data and rules were taken from the templ
 
 ## Run it
 
+On Windows, after installing the backend and frontend dependencies, run this once from the
+repository root. It builds the frontend and serves both parts through FastAPI:
+
+```powershell
+py -3.11 backend\app\main.py
+```
+
+Open `http://127.0.0.1:8000/action-board`. For frontend hot reload during development, use the
+separate Vite command below instead.
+
+### Manual development workflow
 ```bash
 # backend
 cd backend
@@ -24,10 +35,10 @@ cd backend && pytest
 ```
 ## Render deployment
 
-Do not upload `backend/.env.example` to Render; it configures local SQLite. Set the values from
-`backend/.env.render.example` in the Render service Environment settings. For Supabase on Render,
-use the Session Pooler connection details from Supabase's Connect dialog (IPv4-compatible), and
-set `DATABASE_URL` to the `postgresql+asyncpg://` form.
+Do not upload `backend/.env.example` to Render; it configures local SQLite. Set the values from its
+commented Render section in the Render service Environment settings. For Supabase on Render, use
+the Session Pooler connection details from Supabase's Connect dialog (IPv4-compatible), and set
+`DATABASE_URL` to the `postgresql+asyncpg://` form.
 
 Build command:
 
@@ -41,22 +52,17 @@ Start command:
 cd backend && alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
 ```
 
-## Layout
-```
-backend/app/
-  models.py                  consignees, lookup_lists, awb_prefixes, alert_settings, sea_shipments, sea_containers, air_shipments, notification_log
-  schemas.py                 Pydantic v2 models (container + AWB regex validation)
-  services/status_engine.py  STATUS (auto) priority chain, FASAH display rule, clearance stages
-  services/alert_engine.py   Alert (auto): ordered alerts + red/amber severity
-  services/shipments.py      write rules: 409 duplicates, Bayan->date, add containers, arrange, archive
-  services/board.py          banner, Action Board, Dashboard aggregations
-  services/pod_pdf.py        ReportLab Waybill / POD
-  services/fasah.py          pluggable manifest lookup (mock + HTTP stub)
-  services/notifier.py       "BL // ETA // Consignee – NO BAYAN" alerts (SMTP optional, always logged)
-  routers/ (lookups, sea, air, board)   scheduler.py   main.py   seed.py   seed_data.py
-backend/tests/               engine unit tests + API tests asserting the template's sample results
-frontend/src/components/     ActionBoard SeaTracker AirTracker Dashboard Lists ClosedJobs (Sea/Air) + AlertBanner EditCell Modal Clock
-```
+## Project Structure
+
+- `backend/app/` — FastAPI application, configuration, models, schemas, seed data, routers and services.
+- `backend/app/routers/` — API endpoints grouped by feature.
+- `backend/app/services/` — shipment, status, alert, notification, PDF and scheduler logic.
+- `backend/alembic/` — database schema migrations.
+- `backend/tests/` — backend API and business-logic tests.
+- `backend/pods/` — shipment proof-of-delivery documents.
+- `frontend/src/` — React and TypeScript application source.
+- `frontend/src/components/` — tracker screens, dashboards and reusable UI.
+- Root files — deployment settings, shared project configuration and documentation.
 
 ## Behaviour worth knowing
 * Statuses/alerts are computed on read from stored fields using the template's own formulas (same order, wording, "(+N more)").

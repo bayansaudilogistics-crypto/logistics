@@ -2,6 +2,13 @@
 import re
 
 
+async def test_root_explains_how_to_start_frontend_when_not_built(client):
+    response = await client.get("/")
+    assert response.status_code == 200
+    assert response.json()["frontend_dev_url"] == "http://localhost:5173"
+    assert response.json()["api_docs"] == "/docs"
+
+
 async def test_banner_matches_template(client):
     r = (await client.get("/api/summary")).json()
     assert r["bayan_overdue"] == 3          # EXMP0000003 + SMPL0000004 (sea) + 157-12345675 (air)
@@ -156,3 +163,136 @@ async def test_lists_and_awb_prefix_management(client):
     cons = lk["consignees"][0]
     assert (await client.delete(f"/api/consignees/{cons['id']}")).status_code == 204
     assert (await client.put("/api/alert-settings/demurrage_risk_days", json={"value": 5})).json()["value"] == 5
+
+
+async def test_developer_user_cannot_be_edited_or_deleted(client):
+    from app.database import SessionLocal
+    from app.models import AppUser
+
+    users = (await client.get("/api/users")).json()
+    developer = next(user for user in users if user["username"] == "developer")
+    async with SessionLocal() as session:
+        row = await session.get(AppUser, developer["id"])
+        row.is_developer = False
+        await session.commit()
+
+    update = await client.put(f"/api/users/{developer['id']}", json={
+        "full_name": "Changed Developer",
+        "email": "changed-developer@example.com",
+        "username": "developer",
+        "role_id": None,
+        "active": False,
+    })
+    assert update.status_code == 403
+
+    delete = await client.delete(f"/api/users/{developer['id']}")
+    assert delete.status_code == 403
+
+    remaining = {user["id"]: user for user in (await client.get("/api/users")).json()}
+    assert developer["id"] in remaining
+    assert remaining[developer["id"]]["full_name"] == "Developer"
+
+
+async def test_developer_can_edit_their_account_after_password_verification(client):
+    users = (await client.get("/api/users")).json()
+    developer = next(user for user in users if user["is_developer"])
+    body = {
+        "full_name": "Updated Developer",
+        "email": "updated-developer@example.com",
+        "username": "developer-updated",
+        "password": "new-developer-password",
+        "role_id": developer["role_id"],
+        "active": True,
+    }
+
+    missing_password = await client.put(f"/api/users/{developer['id']}", json=body)
+    assert missing_password.status_code == 403
+    invalid_password = await client.put(
+        f"/api/users/{developer['id']}", json={**body, "current_password": "incorrect"}
+    )
+    assert invalid_password.status_code == 403
+
+    update = await client.put(
+        f"/api/users/{developer['id']}", json={**body, "current_password": "dev@123"}
+    )
+    assert update.status_code == 200
+    assert update.json()["is_developer"] is True
+
+    unauthorized_update = await client.put(f"/api/users/{developer['id']}", json=body)
+    assert unauthorized_update.status_code == 403
+    assert (await client.delete(f"/api/users/{developer['id']}")).status_code == 403
+
+    login = await client.post(
+        "/api/auth/login",
+        json={"username": "developer-updated", "password": "new-developer-password"},
+    )
+    assert login.status_code == 200 and login.json()["is_developer"] is True
+
+
+async def test_inactive_user_sessions_are_revoked(client):
+    import httpx
+    from app.main import app
+
+    created = await client.post("/api/users", json={
+        "full_name": "Inactive Test User",
+        "email": "inactive@example.com",
+        "username": "inactive-user",
+        "password": "user-password",
+        "role_id": None,
+        "active": True,
+    })
+    user = created.json()
+
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://test") as user_client:
+        login = await user_client.post(
+            "/api/auth/login",
+            json={"username": "inactive-user", "password": "user-password"},
+        )
+        assert login.status_code == 200
+
+        deactivated = await client.put(f"/api/users/{user['id']}", json={
+            "full_name": user["full_name"],
+            "email": user["email"],
+            "username": user["username"],
+            "password": None,
+            "role_id": user["role_id"],
+            "active": False,
+        })
+        assert deactivated.status_code == 200
+
+        assert (await user_client.get("/api/summary")).status_code == 401
+        assert (await user_client.post(
+            "/api/auth/login",
+            json={"username": "inactive-user", "password": "user-password"},
+        )).status_code == 401
+
+
+async def test_logout_revokes_the_current_session(client):
+    assert (await client.post("/api/auth/logout")).status_code == 204
+    assert (await client.get("/api/summary")).status_code == 401
+
+
+async def test_user_can_change_own_password(client):
+    assert (await client.post("/api/auth/change-password", json={
+        "current_password": "wrong-password",
+        "new_password": "new-secure-password",
+    })).status_code == 400
+    assert (await client.post("/api/auth/change-password", json={
+        "current_password": "dev@123",
+        "new_password": "short",
+    })).status_code == 422
+
+    changed = await client.post("/api/auth/change-password", json={
+        "current_password": "dev@123",
+        "new_password": "new-secure-password",
+    })
+    assert changed.status_code == 204
+    assert (await client.get("/api/summary")).status_code == 200
+    assert (await client.post("/api/auth/login", json={
+        "username": "developer",
+        "password": "dev@123",
+    })).status_code == 401
+    assert (await client.post("/api/auth/login", json={
+        "username": "developer",
+        "password": "new-secure-password",
+    })).status_code == 200

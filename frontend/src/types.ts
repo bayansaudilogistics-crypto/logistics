@@ -90,4 +90,5 @@ export interface AppUser {
   role_name: string | null;
   active: boolean;
   username: string | null;
+  is_developer: boolean;
 }

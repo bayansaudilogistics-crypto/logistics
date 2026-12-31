@@ -6,7 +6,7 @@ import Modal from "./Modal";
 
 type Tab = "Roles & permissions" | "Users";
 
-export default function UserManagement() {
+export default function UserManagement({ isDeveloper }: { isDeveloper: boolean }) {
   const { toast } = useApp();
   const [tab, setTab] = useState<Tab>("Roles & permissions");
   const [roles, setRoles] = useState<Role[]>([]);
@@ -22,8 +22,11 @@ export default function UserManagement() {
   const [userEmail, setUserEmail] = useState("");
   const [userUsername, setUserUsername] = useState("");
   const [userPassword, setUserPassword] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [userActive, setUserActive] = useState(true);
   const [userRoleId, setUserRoleId] = useState<number | "">("");
   const [editingUserId, setEditingUserId] = useState<number | null>(null);
+  const [editingDeveloperUser, setEditingDeveloperUser] = useState(false);
   const [userModalOpen, setUserModalOpen] = useState(false);
 
   const run = async (fn: () => Promise<unknown>, ok?: string) => {
@@ -107,7 +110,10 @@ export default function UserManagement() {
     setUserEmail("");
     setUserUsername("");
     setUserPassword("");
+    setCurrentPassword("");
+    setUserActive(true);
     setUserRoleId("");
+    setEditingDeveloperUser(false);
   };
 
   const openNewUser = () => {
@@ -126,7 +132,10 @@ export default function UserManagement() {
     setUserEmail(user.email);
     setUserUsername(user.username ?? "");
     setUserPassword("");
+    setCurrentPassword("");
+    setUserActive(user.active);
     setUserRoleId(user.role_id ?? "");
+    setEditingDeveloperUser(user.is_developer || user.username?.toLowerCase() === "developer");
     setUserModalOpen(true);
   };
 
@@ -137,13 +146,25 @@ export default function UserManagement() {
       username: userUsername.trim() || null,
       password: userPassword || null,
       role_id: userRoleId === "" ? null : Number(userRoleId),
-      active: true,
+      active: userActive,
+      ...(editingDeveloperUser ? { current_password: currentPassword } : {}),
     };
     if (editingUserId) await api.put(`/api/users/${editingUserId}`, body);
     else await api.post("/api/users", body);
     resetUserForm();
     setUserModalOpen(false);
   }, editingUserId ? "User updated" : "User added");
+
+  const toggleUserStatus = (user: AppUser) => run(async () => {
+    await api.put(`/api/users/${user.id}`, {
+      full_name: user.full_name,
+      email: user.email,
+      username: user.username,
+      password: null,
+      role_id: user.role_id,
+      active: !user.active,
+    });
+  }, user.active ? "User deactivated" : "User activated");
 
   return (
     <div className="mx-auto max-w-[1500px] p-4">
@@ -269,10 +290,32 @@ export default function UserManagement() {
                     <td className="px-4 py-3 font-semibold text-slate-800">{user.full_name}</td>
                     <td className="py-3 text-slate-600">{user.email}</td>
                     <td className="py-3"><span className="rounded-full bg-slate-100 px-2 py-1 text-xs font-semibold">{user.role_name || "No role"}</span></td>
-                    <td className="py-3"><span className={`rounded-full px-2 py-1 text-xs font-bold ${user.active ? "bg-emerald-100 text-emerald-700" : "bg-slate-200 text-slate-600"}`}>{user.active ? "Active" : "Inactive"}</span></td>
+                    <td className="py-3">
+                      {user.is_developer || user.username?.toLowerCase() === "developer" ? (
+                        <span role="img" aria-label={user.active ? "Active" : "Inactive"} title={user.active ? "Active" : "Inactive"}
+                          className={`inline-block h-3 w-3 rounded-full ${user.active ? "bg-emerald-500" : "bg-slate-400"}`} />
+                      ) : (
+                        <button type="button" role="switch" aria-checked={user.active}
+                          aria-label={`Set ${user.full_name} ${user.active ? "inactive" : "active"}`}
+                          onClick={() => toggleUserStatus(user)}
+                          className={`relative h-5 w-9 rounded-full transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 ${user.active ? "bg-[#6EE7B7]" : "bg-slate-300"}`}>
+                          <span className={`absolute left-1 top-1 h-3 w-3 rounded-full bg-white shadow transition-transform ${user.active ? "translate-x-4" : "translate-x-0"}`} />
+                        </button>
+                      )}
+                    </td>
                     <td className="px-4 py-3">
-                      <button onClick={() => editUser(user)} className="mr-3 font-semibold text-navy-700">Edit</button>
-                      <button onClick={() => window.confirm(`Delete ${user.full_name}?`) && run(() => api.del(`/api/users/${user.id}`), "User deleted")} className="font-semibold text-red-600">Delete</button>
+                      {user.is_developer || user.username?.toLowerCase() === "developer" ? (
+                        isDeveloper ? (
+                          <button onClick={() => editUser(user)} className="mr-3 font-semibold text-navy-700">Edit</button>
+                        ) : (
+                          <span className="text-slate-500">Protected</span>
+                        )
+                      ) : (
+                        <>
+                          <button onClick={() => editUser(user)} className="mr-3 font-semibold text-navy-700">Edit</button>
+                          <button onClick={() => window.confirm(`Delete ${user.full_name}?`) && run(() => api.del(`/api/users/${user.id}`), "User deleted")} className="font-semibold text-red-600">Delete</button>
+                        </>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -298,6 +341,11 @@ export default function UserManagement() {
             <label className="block text-[10px] font-bold uppercase text-slate-500">{editingUserId ? "New password (optional)" : "Password"}
               <input type="password" autoComplete="new-password" className="mt-2 h-12 w-full rounded-md border border-slate-300 px-4 text-xs text-slate-800" value={userPassword} onChange={(e) => setUserPassword(e.target.value)} />
             </label>
+            {editingDeveloperUser && (
+              <label className="block text-[10px] font-bold uppercase text-slate-500">Current password
+                <input type="password" autoComplete="current-password" className="mt-2 h-12 w-full rounded-md border border-slate-300 px-4 text-xs text-slate-800" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} />
+              </label>
+            )}
             <label className="block text-[10px] font-bold uppercase text-slate-500">Role
               <select className="mt-2 h-12 w-full rounded-md border border-slate-300 px-4 text-xs font-semibold text-slate-800" value={userRoleId}
                 onChange={(e) => setUserRoleId(e.target.value === "" ? "" : Number(e.target.value))}>
@@ -305,7 +353,16 @@ export default function UserManagement() {
                 {roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}
               </select>
             </label>
-            <button type="button" className="h-12 w-full rounded-md bg-navy-800 text-xs font-bold text-white shadow-sm hover:bg-navy-700 disabled:cursor-not-allowed disabled:bg-slate-400" disabled={!userName.trim() || !userEmail.trim()} onClick={saveUser}>
+            <div className="flex items-center justify-between rounded-md border border-slate-200 px-4 py-3">
+              <span className="text-xs font-bold uppercase text-slate-500">Account status</span>
+              <button type="button" role="switch" aria-checked={userActive}
+                aria-label={`Set account ${userActive ? "inactive" : "active"}`}
+                onClick={() => setUserActive((active) => !active)}
+                className={`relative h-5 w-9 rounded-full transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 ${userActive ? "bg-[#6EE7B7]" : "bg-slate-300"}`}>
+                <span className={`absolute left-1 top-1 h-3 w-3 rounded-full bg-white shadow transition-transform ${userActive ? "translate-x-4" : "translate-x-0"}`} />
+              </button>
+            </div>
+            <button type="button" className="h-12 w-full rounded-md bg-navy-800 text-xs font-bold text-white shadow-sm hover:bg-navy-700 disabled:cursor-not-allowed disabled:bg-slate-400" disabled={!userName.trim() || !userEmail.trim() || (editingDeveloperUser && !currentPassword)} onClick={saveUser}>
               {editingUserId ? "Update user" : "Add user"}
             </button>
           </div>
