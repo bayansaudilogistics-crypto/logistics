@@ -328,32 +328,32 @@ export default function UserManagement({ isDeveloper }: { isDeveloper: boolean }
 
       {userModalOpen && (
         <Modal title={editingUserId ? "Edit user" : "Add user"} onClose={closeUserModal} wide>
-          <div className="space-y-5">
+          <div className="space-y-3">
             <label className="block text-[10px] font-bold uppercase text-slate-500">Full name
-              <input className="mt-2 h-12 w-full rounded-md border border-slate-300 px-4 text-xs text-slate-800" value={userName} onChange={(e) => setUserName(e.target.value)} />
+              <input className="mt-1 h-10 w-full rounded-md border border-slate-300 px-3 text-xs text-slate-800" value={userName} onChange={(e) => setUserName(e.target.value)} />
             </label>
             <label className="block text-[10px] font-bold uppercase text-slate-500">Email
-              <input type="email" className="mt-2 h-12 w-full rounded-md border border-slate-300 px-4 text-xs text-slate-800" value={userEmail} onChange={(e) => setUserEmail(e.target.value)} />
+              <input type="email" className="mt-1 h-10 w-full rounded-md border border-slate-300 px-3 text-xs text-slate-800" value={userEmail} onChange={(e) => setUserEmail(e.target.value)} />
             </label>
             <label className="block text-[10px] font-bold uppercase text-slate-500">Username
-              <input autoComplete="off" className="mt-2 h-12 w-full rounded-md border border-slate-300 px-4 text-xs text-slate-800" value={userUsername} onChange={(e) => setUserUsername(e.target.value)} />
+              <input autoComplete="off" className="mt-1 h-10 w-full rounded-md border border-slate-300 px-3 text-xs text-slate-800" value={userUsername} onChange={(e) => setUserUsername(e.target.value)} />
             </label>
             <label className="block text-[10px] font-bold uppercase text-slate-500">{editingUserId ? "New password (optional)" : "Password"}
-              <input type="password" autoComplete="new-password" className="mt-2 h-12 w-full rounded-md border border-slate-300 px-4 text-xs text-slate-800" value={userPassword} onChange={(e) => setUserPassword(e.target.value)} />
+              <input type="password" autoComplete="new-password" className="mt-1 h-10 w-full rounded-md border border-slate-300 px-3 text-xs text-slate-800" value={userPassword} onChange={(e) => setUserPassword(e.target.value)} />
             </label>
             {editingDeveloperUser && (
               <label className="block text-[10px] font-bold uppercase text-slate-500">Current password
-                <input type="password" autoComplete="current-password" className="mt-2 h-12 w-full rounded-md border border-slate-300 px-4 text-xs text-slate-800" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} />
+                <input type="password" autoComplete="current-password" className="mt-1 h-10 w-full rounded-md border border-slate-300 px-3 text-xs text-slate-800" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} />
               </label>
             )}
             <label className="block text-[10px] font-bold uppercase text-slate-500">Role
-              <select className="mt-2 h-12 w-full rounded-md border border-slate-300 px-4 text-xs font-semibold text-slate-800" value={userRoleId}
+              <select className="mt-1 h-10 w-full rounded-md border border-slate-300 px-3 text-xs font-semibold text-slate-800" value={userRoleId}
                 onChange={(e) => setUserRoleId(e.target.value === "" ? "" : Number(e.target.value))}>
                 <option value="">No role</option>
                 {roles.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}
               </select>
             </label>
-            <div className="flex items-center justify-between rounded-md border border-slate-200 px-4 py-3">
+            <div className="flex items-center justify-between rounded-md border border-slate-200 px-3 py-2">
               <span className="text-xs font-bold uppercase text-slate-500">Account status</span>
               <button type="button" role="switch" aria-checked={userActive}
                 aria-label={`Set account ${userActive ? "inactive" : "active"}`}
@@ -362,7 +362,7 @@ export default function UserManagement({ isDeveloper }: { isDeveloper: boolean }
                 <span className={`absolute left-1 top-1 h-3 w-3 rounded-full bg-white shadow transition-transform ${userActive ? "translate-x-4" : "translate-x-0"}`} />
               </button>
             </div>
-            <button type="button" className="h-12 w-full rounded-md bg-navy-800 text-xs font-bold text-white shadow-sm hover:bg-navy-700 disabled:cursor-not-allowed disabled:bg-slate-400" disabled={!userName.trim() || !userEmail.trim() || (editingDeveloperUser && !currentPassword)} onClick={saveUser}>
+            <button type="button" className="h-10 w-full rounded-md bg-navy-800 text-xs font-bold text-white shadow-sm hover:bg-navy-700 disabled:cursor-not-allowed disabled:bg-slate-400" disabled={!userName.trim() || !userEmail.trim() || (editingDeveloperUser && !currentPassword)} onClick={saveUser}>
               {editingUserId ? "Update user" : "Add user"}
             </button>
           </div>

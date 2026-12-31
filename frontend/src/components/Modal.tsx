@@ -2,9 +2,9 @@ import { ReactNode } from "react";
 
 export default function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-auto bg-slate-900/50 p-4 pt-16" onMouseDown={onClose}>
-      <div className={`card w-full ${wide ? "max-w-[960px]" : "max-w-lg"} p-5`} onMouseDown={(e) => e.stopPropagation()}>
-        <div className="mb-3 flex items-center justify-between">
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-auto bg-slate-900/50 p-3 pt-8 sm:p-4 sm:pt-12" onMouseDown={onClose}>
+      <div className={`card w-full ${wide ? "max-w-[760px]" : "max-w-lg"} p-4`} onMouseDown={(e) => e.stopPropagation()}>
+        <div className="mb-2 flex items-center justify-between">
           <h2 className="text-sm font-bold text-navy-800">{title}</h2>
           <button className="text-slate-400 hover:text-slate-700" onClick={onClose} aria-label="Close">✕</button>
         </div>
